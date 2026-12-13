@@ -74,6 +74,7 @@ h2.t{font-size:17px;margin:14px 0 8px}
   #printArea{display:block!important}
   html,body{background:#fff;height:auto;max-width:none;display:block;overflow:visible}
 }
+details[open] .cabin-arrow{transform:rotate(180deg)}
 </style>
 <link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#00695c"><link rel="apple-touch-icon" href="./icon.svg"></head>
 <body>
@@ -294,13 +295,30 @@ function rSubs(lateOnly){
   const myToday=sum(db.pays.filter(p=>p.date===dstr()&&(adm||p.by===who)));
   m.innerHTML=`${adm?`<div class="pricebar"><span>💡 سعر الأمبير</span><input id="price" type="number" inputmode="numeric" value="${db.settings.price||''}" placeholder="0"><span>د.ع</span><button class="btn s" data-a="price">حفظ</button></div>`:''}
   <div class="card row"><span>تحصيلات اليوم${adm?'':' (أنا)'}</span><span class="sp"></span><b>${money(myToday)}</b></div>
-  <input id="q" placeholder="🔍 بحث بالاسم أو رقم الجوزة أو الهاتف" value="${esc(q)}">
+  <input id="q" placeholder="${filt==='كابينة'?'🔍 بحث برقم الكابينة (1، 2، 3)':'🔍 بحث بالاسم أو رقم الجوزة أو الهاتف'}" value="${esc(q)}">
   ${lateOnly?'':`<div class="chips">${[['all','الكل'],['late','المتأخرون'],...TYPES.map(t=>[t,t])].map(c=>`<button class="chip ${filt===c[0]?'on':''}" data-a="filt" data-id="${c[0]}">${c[1]}</button>`).join('')}</div>`}
   <div id="list" style="margin-top:8px"></div>${adm?'<button class="fab" data-a="addsub">＋</button>':''}`;
   $('#q').oninput=e=>{q=e.target.value;fillList(lateOnly)};
   fillList(lateOnly);
 }
+
+const cabinExpanded=new Set();
+const cabinDigits=v=>String(v??'').trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)>=1776?1776:1632)));
+const cabinSort=(a,b)=>a.localeCompare(b,'ar',{numeric:true,sensitivity:'base'});
+function fillCabins(){
+ const t=cabinDigits(q).toLowerCase(),groups=new Map();
+ for(const s of db.subs){const k=cabinDigits(s.cabin);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)}
+ const entries=[...groups].filter(([k])=>!t||(k&&k.toLowerCase().includes(t))).sort(([a],[b])=>!a?1:!b?-1:cabinSort(a,b));
+ $('#list').innerHTML=`<div class="card row"><b>⚡ الكابينات</b><span class="sp"></span><small class="mut">${entries.filter(([k])=>k).length} كابينة</small></div>`+(entries.length?entries.map(([k,subs])=>{
+ const amps=subs.filter(s=>s.active!==false).reduce((a,s)=>a+(+s.amps||0),0);
+ const sorted=[...subs].sort((a,b)=>cabinSort(cabinDigits(a.jawza),cabinDigits(b.jawza))||cabinSort(a.name||'',b.name||''));
+ return `<details class="card" data-cabin="${esc(k)}" ${cabinExpanded.has(k)||t?'open':''}><summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px"><span style="background:#e0f2ef;padding:10px;border-radius:12px">⚡</span><div class="sp"><b>${k?'كابينة '+esc(k):'بدون رقم كابينة'}</b><div class="mut">${subs.length} مشترك · ${fmt(amps)} أمبير فعّال</div></div><span aria-hidden="true" class="cabin-arrow">⌄</span></summary><div style="margin-top:10px;border-top:1px solid var(--bd)">${sorted.map(s=>`<button type="button" data-a="open" data-id="${esc(s.id)}" style="display:flex;align-items:center;gap:10px;text-align:right;width:100%;border:0;border-bottom:1px solid var(--bd);background:transparent;color:var(--tx);padding:12px 2px;font:inherit;cursor:pointer"><span class="dot ${s.active===false?'off':monthStatus(s)==='paid'?'':'late'}"></span><span class="sp"><b>${esc(s.name)}</b><br><small class="mut">جوزة ${esc(s.jawza||'-')} · ${esc(s.amps||0)} أمبير</small></span><small>‹</small></button>`).join('')}</div></details>`;
+ }).join(''):'<div class="empty">لا توجد كابينات مطابقة للبحث</div>');
+ $('#list').querySelectorAll('details[data-cabin]').forEach(d=>{d.addEventListener('toggle',()=>{if(d.open)cabinExpanded.add(d.dataset.cabin);else cabinExpanded.delete(d.dataset.cabin)})});
+}
+
 function fillList(lateOnly){
+ if(!lateOnly&&filt==='كابينة'){fillCabins();return;}
   const t=q.trim().toLowerCase();
   let l=db.subs.filter(s=>!t||[s.name,s.jawza,s.phone,s.cabin].some(x=>String(x||'').toLowerCase().includes(t)));
   if(filt==='late'||lateOnly)l=l.filter(s=>s.active!==false&&monthStatus(s)!=='paid');else if(TYPES.includes(filt))l=l.filter(s=>s.type===filt);
@@ -512,7 +530,7 @@ async function backup(){
 const A={
   go:id=>{view=id;if(id!=='late'&&filt==='late')filt='all';boot()},
   close:closeM,logout:()=>{role='';showLock()},unlock:tryUnlock,
-  filt:id=>{filt=id;render()},
+  filt:id=>{if(filt!==id)q='';filt=id;render()},
   price:()=>{db.settings.price=+$('#price').value||0;save();toast('تم تحديث سعر الأمبير');render()},
   addsub:()=>subForm(),editsub:id=>subForm(id),savesub:id=>saveSub(id),
   delsub:id=>{if(confirm('حذف المشترك وكل سجلاته؟')){audit('delete-subscriber',{subscriber:db.subs.find(s=>s.id===id),charges:db.charges.filter(c=>c.subId===id),payments:db.pays.filter(p=>p.subId===id)});db.subs=db.subs.filter(s=>s.id!==id);db.charges=db.charges.filter(c=>c.subId!==id);db.pays=db.pays.filter(p=>p.subId!==id);save();closeM();render()}},
