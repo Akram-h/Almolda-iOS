@@ -416,7 +416,7 @@ function printHTML(h){
  refresh();select.onchange=refresh;
  overlay.querySelector('#previewClose').onclick=()=>overlay.remove();
  overlay.querySelector('#previewGo').onclick=async()=>{
- const doc='<html dir="rtl"><head><meta charset="utf-8"><style>'+RCSS+'</style></head><body><div class="'+pa.className+'">'+h+'</div><script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(console.warn);</script></body></html>';
+ const doc='<html dir="rtl"><head><meta charset="utf-8"><style>'+RCSS+'</style></head><body><div class="'+pa.className+'">'+h+'</div></body></html>';
  try{
  if(window.AlmoldaPrint){await window.AlmoldaPrint.print(doc);}
  else if(window.Capacitor && window.Capacitor.isNativePlatform()){await window.Capacitor.Plugins.AlmoldaPrinter.print({html:doc});}
@@ -538,5 +538,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&$('#lk'))tryUnlock()
 
 if(needLock()){role="";showLock()}else boot();
 </script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(console.warn);</script>
 </body>
 </html>
