@@ -76,7 +76,7 @@ h2.t{font-size:17px;margin:14px 0 8px}
 }
 details[open] .cabin-arrow{transform:rotate(180deg)}
  
-:root{--g1:#0b4d3e;--g2:#126353;--bg:#f1eee4;--bd:#d9ddd4;--okd:#137c49;--tx:#092e27}header,nav{background:#092e27}nav button{color:#d5ded8}nav button.on{background:#0b4d3e;color:#e6c785}.premium-sub{padding:14px;margin-bottom:12px;border:1px solid #d9ddd4;border-radius:18px;box-shadow:none}.premium-top{display:flex;align-items:center;gap:10px;cursor:pointer}.premium-avatar{width:44px;height:44px;flex:none;border-radius:50%;background:#0b4d3e;color:#e6c785;display:grid;place-items:center;font-weight:bold}.premium-name{color:#135c80;font-weight:700}.premium-status{font-size:12px;padding:5px 9px;border-radius:20px;white-space:nowrap}.premium-date{background:#f5f5f0;border-radius:10px;padding:9px;margin:10px 0;display:flex;justify-content:space-between;gap:6px;font-size:13px}.premium-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;border-top:1px dashed #d9ddd4;padding-top:10px}.premium-actions button{border:0;border-radius:10px;padding:10px 4px;color:white;font:inherit;font-size:14px;cursor:pointer}.premium-actions .gold{background:#bd9850;color:#092e27}.premium-actions .call{background:#0b4d3e}.premium-actions .wa{background:#1aab54}.premium-title{display:flex;align-items:center;justify-content:space-between;margin:6px 0 14px}.premium-title h2{margin:0}.premium-ledger{font-size:13px;line-height:1.8}.premium-ledger div{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:5px 0}
+.dot.partial{background:#eab308;box-shadow:0 0 0 4px #fef3c7}.premium-date{background:#f2f5f4;border-radius:10px;padding:9px;margin:10px 0;display:flex;justify-content:space-between;gap:6px;font-size:13px}.premium-ledger{font-size:13px;line-height:1.8}.premium-ledger div{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:5px 0}
 </style>
 <link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#00695c"><link rel="apple-touch-icon" href="./icon.svg"></head>
 <body>
@@ -302,7 +302,7 @@ function rSubs(lateOnly){
   const m=$('#main');if(lateOnly)filt='late';else if(filt==='late')filt='all';
   const adm=role==='admin';
   const myToday=sum(db.pays.filter(p=>p.date===dstr()&&(adm||p.by===who)));
-  m.innerHTML=`<div class="premium-title"><div><h2>${lateOnly?'المتأخرون':'المشتركون'}</h2><small class="mut">${db.subs.length} مشترك · ${mlabel(mstr())}</small></div>${adm?'<button class="btn" data-a="addsub">＋ إضافة</button>':''}</div>${adm?`<div class="pricebar"><span>💡 سعر الأمبير</span><input id="price" type="number" inputmode="numeric" value="${db.settings.price||''}" placeholder="0"><span>د.ع</span><button class="btn s" data-a="price">حفظ</button></div>`:''}
+  m.innerHTML=`${adm?`<div class="pricebar"><span>💡 سعر الأمبير</span><input id="price" type="number" inputmode="numeric" value="${db.settings.price||''}" placeholder="0"><span>د.ع</span><button class="btn s" data-a="price">حفظ</button></div>`:''}
   <div class="card row"><span>تحصيلات اليوم${adm?'':' (أنا)'}</span><span class="sp"></span><b>${money(myToday)}</b></div>
   <input id="q" placeholder="${filt==='كابينة'?'🔍 بحث برقم الكابينة (1، 2، 3)':'🔍 بحث بالاسم أو رقم الجوزة أو الهاتف'}" value="${esc(q)}">
   ${lateOnly?'':`<div class="chips">${[['all','الكل'],['late','المتأخرون'],...TYPES.map(t=>[t,t])].map(c=>`<button class="chip ${filt===c[0]?'on':''}" data-a="filt" data-id="${c[0]}">${c[1]}</button>`).join('')}</div>`}
@@ -339,12 +339,13 @@ function coverage(s,extra=0){
 }
 function coverageDate(s,c=coverage(s)){return s.active===false?'متوقف مؤقتاً':s.free?'معفى من الاشتراك':c.next?c.next+'-01':'—'}
 function coverageLedger(s,c=coverage(s)){return '<div class="premium-ledger">'+c.rows.map(m=>'<div><span>'+esc(mlabel(m))+'</span><b style="color:#137c49">مدفوع مقدماً</b></div>').join('')+(c.months>12?'<small>وأشهر إضافية: '+(c.months-12)+'</small>':'')+'</div>'}
-function premiumCard(s){const d=debtOf(s),ms=monthStatus(s),c=coverage(s),off=s.active===false,good=!off&&(s.free||ms==='paid'),pre=good&&!s.free&&c.months>0;
- const label=off?'متوقف مؤقتاً':s.free?'اشتراك مجاني':pre?'مدفوع مقدماً':ms==='paid'?'مسدد':ms==='partial'?'مسدد جزئياً':'غير مسدد';
- const color=off?'#66736c':good?'#137c49':ms==='partial'?'#a36b15':'#b43b32',bg=off?'#eef0ed':good?'#e0f5e7':ms==='partial'?'#fff0d5':'#fce9e5';
- return '<div class="card premium-sub"><div class="premium-top" data-a="open" data-id="'+esc(s.id)+'"><div class="premium-avatar">'+esc((s.name||'?').trim().slice(0,1))+'</div><div class="sp"><div class="premium-name">'+esc(s.name)+'</div><small class="mut">'+esc(s.amps||0)+' أمبير · كابينة '+esc(s.cabin||'-')+' · جوزة '+esc(s.jawza||'-')+'</small></div><span class="premium-status" style="color:'+color+';background:'+bg+'">'+label+'</span></div><div class="row" style="margin-top:10px"><small class="sp mut">'+(d>0?'الدين المتبقي':d<0?'الرصيد المدفوع مقدماً':'المبلغ المستحق')+'</small><b style="color:'+color+'">'+money(Math.abs(d))+'</b></div><div class="premium-date"><span>الاستحقاق القادم</span><b>'+esc(coverageDate(s,c))+'</b></div><div class="premium-actions"><button class="call" data-a="dial" data-id="'+esc(s.id)+'">☎ اتصال</button><button class="gold" data-a="pay" data-id="'+esc(s.id)+'">▣ تسديد</button><button class="wa" data-a="wa" data-id="'+esc(s.id)+'">واتساب</button></div></div>';
+function premiumCard(s){
+ const d=debtOf(s),ms=monthStatus(s),c=coverage(s),off=s.active===false,pre=!off&&!s.free&&ms==='paid'&&c.months>0;
+ const label=off?'متوقف مؤقتاً':s.free?'مشترك مجاني':pre?'مدفوع مقدماً':ms==='paid'?'مسدد':ms==='partial'?'تسديد جزئي':'غير مسدد';
+ const color=off?'#858585':s.free||ms==='paid'?'#00a443':ms==='partial'?'#b58a00':'#d50000';
+ const dot=off?'off':s.free||ms==='paid'?'':ms==='partial'?'partial':'late';
+ return '<div class="card sub" data-a="open" data-id="'+esc(s.id)+'"><span class="dot '+dot+'"></span><div class="sp"><b>'+esc(s.name)+'</b></div><div style="text-align:left;color:'+color+'"><b>'+money(s.free?Math.max(0,d):d>0?d:off||pre?0:monthly(s))+'</b><br><small>'+label+'</small></div></div>';
 }
-
 function fillList(lateOnly){
  if(!lateOnly&&filt==='كابينة'){fillCabins();return;}
   const t=q.trim().toLowerCase();
