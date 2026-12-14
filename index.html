@@ -113,7 +113,7 @@ const mlabel=m=>{const [y,mm]=m.split('-');return MONTHS[+mm-1]+' '+y};
 const sum=a=>a.reduce((x,y)=>x+(+y.amount||0),0);
 
 /* ============ حسابات ============ */
-const monthly=s=>(+s.fixed>0)?+s.fixed:(+s.amps||0)*(+db.settings.price||0);
+const monthly=s=>s.free||s.active===false?0:(+s.fixed>0)?+s.fixed:(+s.amps||0)*(+db.settings.price||0);
 const debtOf=s=>(+s.opening||0)+sum(db.charges.filter(c=>c.subId===s.id))-sum(db.pays.filter(p=>p.subId===s.id));
 const paysIn=pre=>db.pays.filter(p=>p.date.startsWith(pre));
 const expsIn=(pre,t)=>db.exps.filter(e=>e.date.startsWith(pre)&&(!t||e.type===t));
@@ -126,9 +126,9 @@ const paidForMonth=(id,m)=>{
  return Math.max(0,priorPaid-priorDue)+currentPaid;
 };
 const dueForMonth=(id,m)=>sum(db.charges.filter(c=>c.subId===id&&c.month===m));
-const monthStatus=(s,m=mstr())=>s.active===false?'off':dueForMonth(s.id,m)>0&&paidForMonth(s.id,m)>=dueForMonth(s.id,m)?'paid':paidForMonth(s.id,m)>0?'partial':'unpaid';
+const monthStatus=(s,m=mstr())=>s.active===false?'off':s.free?'paid':dueForMonth(s.id,m)>0&&paidForMonth(s.id,m)>=dueForMonth(s.id,m)?'paid':paidForMonth(s.id,m)>0?'partial':'unpaid';
 function generateMonth(m=mstr()){
- let n=0;db.subs.filter(s=>s.active!==false).forEach(s=>{
+ let n=0;db.subs.filter(s=>s.active!==false&&!s.free).forEach(s=>{
   if(db.charges.some(c=>c.subId===s.id&&c.month===m))return;
   const a=monthly(s);if(a>0){db.charges.push({id:uid(),subId:s.id,month:m,amount:a,date:dstr()});n++}
  });if(n){audit('month-invoices',{month:m,count:n});save()}return n;
@@ -336,7 +336,7 @@ function fillList(lateOnly){
     <span class="dot ${ms==='off'?'off':ms==='paid'?'':'late'}"></span>
     <div class="sp"><b>${esc(s.name)}</b> <span class="tag">${esc(s.type)}</span><br>
     <small>جوزة ${esc(s.jawza||'-')} · ${esc(s.amps||0)} أمبير · كابينة ${esc(s.cabin||'-')}</small></div>
-    <div style="text-align:left">${d>0?`<div class="late-t">${money(d)}</div><small class="late-t">${ms==='paid'?'مسدد هذا الشهر':ms==='partial'?'مسدد جزئياً':'غير مسدد هذا الشهر'}</small>`:`<small class="mut">${money(monthly(s))}</small><br><small style="color:var(--okd)">${d<0?'رصيد '+fmt(-d):(ms==='paid'?'مسدد هذا الشهر':ms==='partial'?'مسدد جزئياً':'غير مسدد هذا الشهر')}</small>`}</div></div>`}).join(''):`<div class="empty">${db.subs.length?'لا توجد نتائج':'لا يوجد مشتركون بعد.<br>اضغط ＋ لإضافة أول مشترك'}</div>`);
+    <div style="text-align:left">${d>0?`<div class="late-t">${money(d)}</div><small class="late-t">${ms==='off'?'متوقف مؤقتاً':s.free?'مجاني':ms==='paid'?'مسدد هذا الشهر':ms==='partial'?'مسدد جزئياً':'غير مسدد هذا الشهر'}</small>`:`<small class="mut">${money(monthly(s))}</small><br><small style="color:var(--okd)">${d<0?'رصيد '+fmt(-d):(ms==='off'?'متوقف مؤقتاً':s.free?'مجاني':ms==='paid'?'مسدد هذا الشهر':ms==='partial'?'مسدد جزئياً':'غير مسدد هذا الشهر')}</small>`}</div></div>`}).join(''):`<div class="empty">${db.subs.length?'لا توجد نتائج':'لا يوجد مشتركون بعد.<br>اضغط ＋ لإضافة أول مشترك'}</div>`);
 }
 function subForm(id){
   const s=id?db.subs.find(x=>x.id===id):{name:'',jawza:'',amps:'',phone:'',cabin:'',type:'سكني',opening:'',fixed:'',active:true};
@@ -347,18 +347,24 @@ function subForm(id){
   <div class="two"><div><label>التصنيف</label><select id="f_type">${TYPES.map(t=>`<option ${t===s.type?'selected':''}>${t}</option>`).join('')}</select></div>
   <div><label>دين سابق (اختياري)</label><input id="f_open" type="number" inputmode="numeric" value="${esc(s.opening)}"></div></div>
   <label>مبلغ شهري ثابت (اتركه فارغاً ليُحسب من الأمبير)</label><input id="f_fixed" type="number" inputmode="numeric" value="${esc(s.fixed)}">
-  <label><input type="checkbox" id="f_act" style="width:auto" ${s.active!==false?'checked':''}> مشترك فعّال</label>
+  <label>حالة الاشتراك</label><select id="f_status"><option value="normal" ${s.active!==false&&!s.free?'selected':''}>اعتيادي — فعّال</option><option value="free" ${s.active!==false&&s.free?'selected':''}>مجاني — بدون اشتراك</option><option value="off" ${s.active===false?'selected':''}>متوقف مؤقتاً — بدون اشتراك</option></select>
   <div class="total" id="f_tot"></div>
   <div class="row" style="margin-top:14px"><button class="btn sp" data-a="savesub" data-id="${id||''}">حفظ</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
   $('#f_phone').oninput=e=>{e.target.value=localPhone(e.target.value).slice(0,11)};
-  const up=()=>{const f=+$('#f_fixed').value;$('#f_tot').textContent='المبلغ الشهري: '+money(f>0?f:(+$('#f_amps').value||0)*(+db.settings.price||0))+(f>0?'':`  (${$('#f_amps').value||0} × ${fmt(db.settings.price)})`)};
-  ['f_amps','f_fixed'].forEach(i=>$('#'+i).oninput=up);up();
+  const up=()=>{const exempt=$('#f_status').value!=='normal';$('#f_fixed').disabled=exempt;if(exempt){$('#f_tot').textContent='المبلغ الشهري: '+money(0);return;}const f=+$('#f_fixed').value;$('#f_tot').textContent='المبلغ الشهري: '+money(f>0?f:(+$('#f_amps').value||0)*(+db.settings.price||0))+(f>0?'':`  (${$('#f_amps').value||0} × ${fmt(db.settings.price)})`)};
+  ['f_amps','f_fixed'].forEach(i=>$('#'+i).oninput=up);$('#f_status').onchange=up;up();
 }
 function saveSub(id){
   const name=$('#f_name').value.trim();if(!name)return toast('اكتب اسم المشترك');
   const phone=localPhone($('#f_phone').value);if(phone&&!/^07\d{9}$/.test(phone))return toast('رقم الهاتف يجب أن يبدأ بـ 07 ويتكون من 11 رقماً');
-  const o={name,jawza:$('#f_jawza').value.trim(),cabin:$('#f_cabin').value.trim(),amps:+$('#f_amps').value||0,phone,type:$('#f_type').value,opening:+$('#f_open').value||0,fixed:+$('#f_fixed').value||0,active:$('#f_act').checked};
-  if(id)Object.assign(db.subs.find(x=>x.id===id),o);else db.subs.push(Object.assign({id:uid(),created:dstr()},o));
+  const o={name,jawza:$('#f_jawza').value.trim(),cabin:$('#f_cabin').value.trim(),amps:+$('#f_amps').value||0,phone,type:$('#f_type').value,opening:+$('#f_open').value||0,fixed:+$('#f_fixed').value||0,active:$('#f_status').value!=='off',free:$('#f_status').value==='free'};
+  const previous=id?db.subs.find(x=>x.id===id):null;
+  const exempt=o.free||!o.active;
+  const current=id?db.charges.filter(c=>c.subId===id&&c.month===mstr()&&c.amount>0):[];
+  if(exempt&&current.length&&confirm('هل تريد إعفاء المشترك من فاتورة الشهر الحالي أيضاً؟ تبقى الديون السابقة والتسديدات محفوظة.')){
+    current.forEach(c=>{audit('waive-current-invoice',{id:c.id,subId:id,month:c.month,oldAmount:c.amount});c.waivedAmount=c.amount;c.amount=0;c.waived=true;});
+  }
+  if(previous)Object.assign(previous,o);else db.subs.push(Object.assign({id:uid(),created:dstr()},o));
   save();closeM();render();toast('تم الحفظ');
 }
 function subView(id){
@@ -368,7 +374,7 @@ function subView(id){
   <div class="card" style="background:#f6faf9;box-shadow:none"><div class="two" style="font-size:14px">
    <div>رقم الجوزة: <b>${esc(s.jawza||'-')}</b></div><div>الكابينة: <b>${esc(s.cabin||'-')}</b></div>
    <div>الأمبيرات: <b>${esc(s.amps||0)}</b></div><div>الهاتف: <b dir="ltr">${esc(localPhone(s.phone)||'-')}</b></div>
-   <div>المبلغ الشهري: <b>${money(monthly(s))}</b></div><div>الحالة: <b>${s.active===false?'غير فعّال':'فعّال'}</b></div></div></div>
+   <div>المبلغ الشهري: <b>${money(monthly(s))}</b></div><div>الحالة: <b>${s.active===false?'متوقف مؤقتاً':s.free?'مجاني':'فعّال'}</b></div></div></div>
   <div class="total" style="${d>0?'background:#ffebee;color:var(--bad)':''}">${d>0?'المتبقي عليه: '+money(d):(d<0?'رصيد له: '+money(-d):'لا توجد ديون ✔')}</div>
   <div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="btn ok sp" data-a="pay" data-id="${id}">💰 تسديد</button>
    <button class="btn ghost" data-a="dial" data-id="${id}">📞 اتصال</button><button class="btn ghost" data-a="wa" data-id="${id}">📲 واتساب</button><button class="btn ghost" data-a="stmt" data-id="${id}">🖨️ كشف</button></div>
