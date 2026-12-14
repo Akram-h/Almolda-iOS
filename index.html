@@ -75,6 +75,8 @@ h2.t{font-size:17px;margin:14px 0 8px}
   html,body{background:#fff;height:auto;max-width:none;display:block;overflow:visible}
 }
 details[open] .cabin-arrow{transform:rotate(180deg)}
+ 
+:root{--g1:#0b4d3e;--g2:#126353;--bg:#f1eee4;--bd:#d9ddd4;--okd:#137c49;--tx:#092e27}header,nav{background:#092e27}nav button{color:#d5ded8}nav button.on{background:#0b4d3e;color:#e6c785}.premium-sub{padding:14px;margin-bottom:12px;border:1px solid #d9ddd4;border-radius:18px;box-shadow:none}.premium-top{display:flex;align-items:center;gap:10px;cursor:pointer}.premium-avatar{width:44px;height:44px;flex:none;border-radius:50%;background:#0b4d3e;color:#e6c785;display:grid;place-items:center;font-weight:bold}.premium-name{color:#135c80;font-weight:700}.premium-status{font-size:12px;padding:5px 9px;border-radius:20px;white-space:nowrap}.premium-date{background:#f5f5f0;border-radius:10px;padding:9px;margin:10px 0;display:flex;justify-content:space-between;gap:6px;font-size:13px}.premium-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;border-top:1px dashed #d9ddd4;padding-top:10px}.premium-actions button{border:0;border-radius:10px;padding:10px 4px;color:white;font:inherit;font-size:14px;cursor:pointer}.premium-actions .gold{background:#bd9850;color:#092e27}.premium-actions .call{background:#0b4d3e}.premium-actions .wa{background:#1aab54}.premium-title{display:flex;align-items:center;justify-content:space-between;margin:6px 0 14px}.premium-title h2{margin:0}.premium-ledger{font-size:13px;line-height:1.8}.premium-ledger div{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:5px 0}
 </style>
 <link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#00695c"><link rel="apple-touch-icon" href="./icon.svg"></head>
 <body>
@@ -300,7 +302,7 @@ function rSubs(lateOnly){
   const m=$('#main');if(lateOnly)filt='late';else if(filt==='late')filt='all';
   const adm=role==='admin';
   const myToday=sum(db.pays.filter(p=>p.date===dstr()&&(adm||p.by===who)));
-  m.innerHTML=`${adm?`<div class="pricebar"><span>💡 سعر الأمبير</span><input id="price" type="number" inputmode="numeric" value="${db.settings.price||''}" placeholder="0"><span>د.ع</span><button class="btn s" data-a="price">حفظ</button></div>`:''}
+  m.innerHTML=`<div class="premium-title"><div><h2>${lateOnly?'المتأخرون':'المشتركون'}</h2><small class="mut">${db.subs.length} مشترك · ${mlabel(mstr())}</small></div>${adm?'<button class="btn" data-a="addsub">＋ إضافة</button>':''}</div>${adm?`<div class="pricebar"><span>💡 سعر الأمبير</span><input id="price" type="number" inputmode="numeric" value="${db.settings.price||''}" placeholder="0"><span>د.ع</span><button class="btn s" data-a="price">حفظ</button></div>`:''}
   <div class="card row"><span>تحصيلات اليوم${adm?'':' (أنا)'}</span><span class="sp"></span><b>${money(myToday)}</b></div>
   <input id="q" placeholder="${filt==='كابينة'?'🔍 بحث برقم الكابينة (1، 2، 3)':'🔍 بحث بالاسم أو رقم الجوزة أو الهاتف'}" value="${esc(q)}">
   ${lateOnly?'':`<div class="chips">${[['all','الكل'],['late','المتأخرون'],...TYPES.map(t=>[t,t])].map(c=>`<button class="chip ${filt===c[0]?'on':''}" data-a="filt" data-id="${c[0]}">${c[1]}</button>`).join('')}</div>`}
@@ -324,6 +326,25 @@ function fillCabins(){
  $('#list').querySelectorAll('details[data-cabin]').forEach(d=>{d.addEventListener('toggle',()=>{if(d.open)cabinExpanded.add(d.dataset.cabin);else cabinExpanded.delete(d.dataset.cabin)})});
 }
 
+
+function shiftMonth(m,n){const [y,k]=m.split('-').map(Number),d=new Date(y,k-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function coverage(s,extra=0){
+ const m=mstr(),fee=monthly(s),balance=debtOf(s)-extra;
+ if(s.free||s.active===false||fee<=0)return {next:'',months:0,credit:Math.max(0,-balance),rows:[]};
+ const currentDue=dueForMonth(s.id,m),missing=currentDue>0||db.charges.some(c=>c.subId===s.id&&c.month===m)?0:fee;
+ const adjusted=balance+missing,credit=Math.max(0,-adjusted),months=Math.min(1200,Math.floor(credit/fee));
+ const next=adjusted>0?m:shiftMonth(m,months+1);
+ const rows=Array.from({length:Math.min(months,12)},(_,i)=>shiftMonth(m,i+1));
+ return {next,months,credit,rows,adjusted};
+}
+function coverageDate(s,c=coverage(s)){return s.active===false?'متوقف مؤقتاً':s.free?'معفى من الاشتراك':c.next?c.next+'-01':'—'}
+function coverageLedger(s,c=coverage(s)){return '<div class="premium-ledger">'+c.rows.map(m=>'<div><span>'+esc(mlabel(m))+'</span><b style="color:#137c49">مدفوع مقدماً</b></div>').join('')+(c.months>12?'<small>وأشهر إضافية: '+(c.months-12)+'</small>':'')+'</div>'}
+function premiumCard(s){const d=debtOf(s),ms=monthStatus(s),c=coverage(s),off=s.active===false,good=!off&&(s.free||ms==='paid'),pre=good&&!s.free&&c.months>0;
+ const label=off?'متوقف مؤقتاً':s.free?'اشتراك مجاني':pre?'مدفوع مقدماً':ms==='paid'?'مسدد':ms==='partial'?'مسدد جزئياً':'غير مسدد';
+ const color=off?'#66736c':good?'#137c49':ms==='partial'?'#a36b15':'#b43b32',bg=off?'#eef0ed':good?'#e0f5e7':ms==='partial'?'#fff0d5':'#fce9e5';
+ return '<div class="card premium-sub"><div class="premium-top" data-a="open" data-id="'+esc(s.id)+'"><div class="premium-avatar">'+esc((s.name||'?').trim().slice(0,1))+'</div><div class="sp"><div class="premium-name">'+esc(s.name)+'</div><small class="mut">'+esc(s.amps||0)+' أمبير · كابينة '+esc(s.cabin||'-')+' · جوزة '+esc(s.jawza||'-')+'</small></div><span class="premium-status" style="color:'+color+';background:'+bg+'">'+label+'</span></div><div class="row" style="margin-top:10px"><small class="sp mut">'+(d>0?'الدين المتبقي':d<0?'الرصيد المدفوع مقدماً':'المبلغ المستحق')+'</small><b style="color:'+color+'">'+money(Math.abs(d))+'</b></div><div class="premium-date"><span>الاستحقاق القادم</span><b>'+esc(coverageDate(s,c))+'</b></div><div class="premium-actions"><button class="call" data-a="dial" data-id="'+esc(s.id)+'">☎ اتصال</button><button class="gold" data-a="pay" data-id="'+esc(s.id)+'">▣ تسديد</button><button class="wa" data-a="wa" data-id="'+esc(s.id)+'">واتساب</button></div></div>';
+}
+
 function fillList(lateOnly){
  if(!lateOnly&&filt==='كابينة'){fillCabins();return;}
   const t=q.trim().toLowerCase();
@@ -332,11 +353,7 @@ function fillList(lateOnly){
   if(filt==='late'||lateOnly)l.sort((a,b)=>debtOf(b)-debtOf(a));
   const tot=l.reduce((a,s)=>a+Math.max(0,debtOf(s)),0);
   $('#list').innerHTML=(lateOnly?`<div class="card row" style="background:#ffebee"><span>عدد المتأخرين: <b>${l.length}</b></span><span class="sp"></span><b class="late-t">${money(tot)}</b></div>`:'')+
-   (l.length?l.map(s=>{const d=debtOf(s),ms=monthStatus(s);return `<div class="card sub" data-a="open" data-id="${s.id}">
-    <span class="dot ${ms==='off'?'off':ms==='paid'?'':'late'}"></span>
-    <div class="sp"><b>${esc(s.name)}</b> <span class="tag">${esc(s.type)}</span><br>
-    <small>جوزة ${esc(s.jawza||'-')} · ${esc(s.amps||0)} أمبير · كابينة ${esc(s.cabin||'-')}</small></div>
-    <div style="text-align:left">${d>0?`<div class="late-t">${money(d)}</div><small class="late-t">${ms==='off'?'متوقف مؤقتاً':s.free?'مجاني':ms==='paid'?'مسدد هذا الشهر':ms==='partial'?'مسدد جزئياً':'غير مسدد هذا الشهر'}</small>`:`<small class="mut">${money(monthly(s))}</small><br><small style="color:var(--okd)">${d<0?'رصيد '+fmt(-d):(ms==='off'?'متوقف مؤقتاً':s.free?'مجاني':ms==='paid'?'مسدد هذا الشهر':ms==='partial'?'مسدد جزئياً':'غير مسدد هذا الشهر')}</small>`}</div></div>`}).join(''):`<div class="empty">${db.subs.length?'لا توجد نتائج':'لا يوجد مشتركون بعد.<br>اضغط ＋ لإضافة أول مشترك'}</div>`);
+   (l.length?l.map(premiumCard).join(''):`<div class="empty">${db.subs.length?'لا توجد نتائج':'لا يوجد مشتركون بعد.<br>اضغط ＋ لإضافة أول مشترك'}</div>`);
 }
 function subForm(id){
   const s=id?db.subs.find(x=>x.id===id):{name:'',jawza:'',amps:'',phone:'',cabin:'',type:'سكني',opening:'',fixed:'',active:true};
@@ -379,23 +396,23 @@ function subView(id){
   <div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="btn ok sp" data-a="pay" data-id="${id}">💰 تسديد</button>
    <button class="btn ghost" data-a="dial" data-id="${id}">📞 اتصال</button><button class="btn ghost" data-a="wa" data-id="${id}">📲 واتساب</button><button class="btn ghost" data-a="stmt" data-id="${id}">🖨️ كشف</button></div>
   ${role==='admin'?`<div class="row"><button class="btn ghost sp" data-a="editsub" data-id="${id}">✏️ تعديل</button><button class="btn bad" data-a="delsub" data-id="${id}">🗑️ حذف</button></div>`:''}
-  <h2 class="t">السجل</h2><div class="hist">${ev.length?ev.map(e=>`<div><span>${e.d} · ${esc(e.t)}</span><b style="color:${e.k==='p'?'var(--okd)':'var(--bad)'}">${e.k==='p'?'−':'+'}${fmt(e.a)}</b></div>`).join(''):'<div class="mut">لا توجد حركات</div>'}</div>
+  <div class="premium-date"><span>الاستحقاق القادم (تقديري)</span><b>${esc(coverageDate(s))}</b></div>${coverageLedger(s)}<h2 class="t">السجل</h2><div class="hist">${ev.length?ev.map(e=>`<div><span>${e.d} · ${esc(e.t)}</span><b style="color:${e.k==='p'?'var(--okd)':'var(--bad)'}">${e.k==='p'?'−':'+'}${fmt(e.a)}</b></div>`).join(''):'<div class="mut">لا توجد حركات</div>'}</div>
   <button class="btn ghost block" style="margin-top:14px" data-a="close">إغلاق</button>`);
 }
 function payForm(id){
   const s=db.subs.find(x=>x.id===id),d=Math.max(0,debtOf(s));
   modal(`<h3>تسديد: ${esc(s.name)}</h3><div class="mut">المتبقي الآن: <b>${money(d)}</b> — يمكنك تسديد جزء ويبقى الباقي ديناً</div>
-  <label>المبلغ المدفوع (د.ع)</label><input id="p_amt" type="number" inputmode="numeric" value="${d||monthly(s)||''}" style="font-size:22px;font-weight:700;text-align:center">
-  <div class="total" id="p_rem"></div>
+  <label>عدد الأشهر الإضافية مقدماً (اختياري)</label><select id="p_months"><option value="0">تسديد عادي</option>${Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1} شهر إضافي</option>`).join('')}</select><label>المبلغ المدفوع (د.ع)</label><input id="p_amt" type="number" inputmode="numeric" value="${d||monthly(s)||''}" style="font-size:22px;font-weight:700;text-align:center">
+  <div class="total" id="p_rem"></div><div id="p_coverage"></div>
   <label>ملاحظة (اختياري)</label><input id="p_note">
   <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ok sp" data-a="dopay" data-id="${id}" data-p="1">حفظ وطباعة</button><button class="btn" data-a="dopay" data-id="${id}" data-p="0">حفظ فقط</button><button class="btn ok" data-a="dopay" data-id="${id}" data-p="wa">حفظ وإرسال الوصل</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
-  const up=()=>{const r=d-(+$('#p_amt').value||0);$('#p_rem').textContent=r>0?'سيتبقى عليه: '+money(r):(r<0?'رصيد زائد له: '+money(-r):'تسديد كامل ✔')};$('#p_amt').oninput=up;up();
+  const up=()=>{const a=+$('#p_amt').value||0,r=debtOf(s)-a,c=coverage(s,a);$('#p_rem').textContent=r>0?'سيتبقى عليه: '+money(r):(r<0?'رصيد زائد له: '+money(-r):'تسديد كامل ✔');$('#p_coverage').innerHTML='<div class="premium-date"><span>الاستحقاق القادم (تقديري)</span><b>'+esc(coverageDate(s,c))+'</b></div>'+coverageLedger(s,c)};$('#p_months').onchange=()=>{const n=+$('#p_months').value,fee=monthly(s);$('#p_amt').value=Math.max(0,debtOf(s)+n*fee);up()};$('#p_amt').oninput=up;up();
 }
 function doPay(id,print){
   const a=+$('#p_amt').value;if(!(a>0))return toast('أدخل مبلغاً صحيحاً');
   const p={id:uid(),subId:id,amount:a,date:dstr(),ts:Date.now(),by:role==='admin'?'':who,note:$('#p_note').value.trim(),month:mstr(),no:db.rcpt++};
-  db.pays.push(p);const sub=db.subs.find(s=>s.id===id);p.balanceAfter=debtOf(sub);p.monthPaidAfter=paidForMonth(id,p.month);p.monthDue=dueForMonth(id,p.month);p.monthlyAtPay=monthly(sub);save();closeM();toast('تم تسجيل التسديد');
-  if(print)printReceipt(p);render();
+  db.pays.push(p);const sub=db.subs.find(s=>s.id===id);p.balanceAfter=debtOf(sub);p.monthPaidAfter=paidForMonth(id,p.month);p.monthDue=dueForMonth(id,p.month);p.monthlyAtPay=monthly(sub);p.nextDue=coverageDate(sub);p.prepaidMonths=coverage(sub).months;save();closeM();toast('تم تسجيل التسديد');
+  if(print==='wa')shareReceiptWA(p);else if(print)printReceipt(p);render();
 }
 
 /* ============ فواتير ============ */
@@ -424,7 +441,7 @@ function localPhone(p){let n=String(p||'').replace(/[٠-٩۰-۹]/g,c=>String(c.c
 function shareReceiptWA(p){
  const s=db.subs.find(x=>x.id===p.subId);if(!s||!/^07\d{9}$/.test(localPhone(s.phone)))return toast('أضف رقم هاتف عراقياً صحيحاً للمشترك أولاً');
  const m=p.month||p.date.slice(0,7),d=p.balanceAfter??debtOf(s),paid=p.monthPaidAfter??paidForMonth(s.id,m),due=p.monthDue??dueForMonth(s.id,m);
- const msg=['*'+db.settings.name+'*','*وصل تسديد رسمي*','────────────','رقم الوصل: '+(p.no||'-'),'التاريخ: '+p.date,'الشهر: '+mlabel(m),'المشترك: '+s.name,'الهاتف: '+localPhone(s.phone),'الجوزة: '+(s.jawza||'-'),'الأمبيرات: '+(s.amps||0),'────────────','*المبلغ المستلم: '+money(p.amount)+'*','المتبقي الكلي: '+(d>0?money(d):'لا يوجد'),...(d<0?['رصيد لصالح المشترك: '+money(-d)]:[]),'حالة الشهر: '+(due>0?(paid>=due?'مسدد':paid>0?'مسدد جزئياً':'غير مسدد'):'لا توجد فاتورة'),'────────────'].join('\n');
+ const msg=['*'+db.settings.name+'*','*وصل تسديد رسمي*','────────────','رقم الوصل: '+(p.no||'-'),'التاريخ: '+p.date,'الشهر: '+mlabel(m),'المشترك: '+s.name,'الهاتف: '+localPhone(s.phone),'الجوزة: '+(s.jawza||'-'),'الأمبيرات: '+(s.amps||0),'────────────','*المبلغ المستلم: '+money(p.amount)+'*','المتبقي الكلي: '+(d>0?money(d):'لا يوجد'),...(d<0?['رصيد لصالح المشترك: '+money(-d)]:[]),'الاستحقاق القادم: '+(p.nextDue||coverageDate(s)),'حالة الشهر: '+(due>0?(paid>=due?'مسدد':paid>0?'مسدد جزئياً':'غير مسدد'):'لا توجد فاتورة'),'────────────'].join('\n');
  window.open('https://wa.me/'+waNum(s.phone)+'?text='+encodeURIComponent(msg),'_blank');
 }
 
@@ -495,7 +512,7 @@ function printReceipt(p){
   <div class="r"><span>الأمبيرات</span><b>${esc(s.amps||0)}</b></div><hr>
   <div class="c">المبلغ المستلم</div><div class="big">${money(p.amount)}</div>
   <div class="r"><span>المتبقي الكلي</span><b>${d>0?money(d):'لا يوجد'}</b></div><div class="r"><span>حالة الشهر</span><b>${monthStatus(s,p.month||p.date.slice(0,7))==='paid'?'مسدد':'غير مكتمل'}</b></div>
-  ${p.by?`<div class="r"><span>الجابي</span><b>${esc(p.by)}</b></div>`:''}<hr><div class="c">يرجى الاحتفاظ بالوصل للمراجعة</div><div class="c">شكراً لتعاونكم</div></div>`,p);
+  <div class="r"><span>الاستحقاق القادم</span><b>${esc(p.nextDue||coverageDate(s))}</b></div>${p.by?`<div class="r"><span>الجابي</span><b>${esc(p.by)}</b></div>`:''}<hr><div class="c">يرجى الاحتفاظ بالوصل للمراجعة</div><div class="c">شكراً لتعاونكم</div></div>`,p);
 }
 function printStmt(id){
   const s=db.subs.find(x=>x.id===id),d=debtOf(s);
