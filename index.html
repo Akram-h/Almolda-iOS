@@ -375,7 +375,7 @@ function payForm(id){
   <label>المبلغ المدفوع (د.ع)</label><input id="p_amt" type="number" inputmode="numeric" value="${d||monthly(s)||''}" style="font-size:22px;font-weight:700;text-align:center">
   <div class="total" id="p_rem"></div>
   <label>ملاحظة (اختياري)</label><input id="p_note">
-  <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ok sp" data-a="dopay" data-id="${id}" data-p="1">حفظ وطباعة</button><button class="btn" data-a="dopay" data-id="${id}" data-p="0">حفظ فقط</button><button class="btn ok" data-a="dopay" data-id="${id}" data-p="wa">حفظ ومشاركة الوصل</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
+  <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ok sp" data-a="dopay" data-id="${id}" data-p="1">حفظ وطباعة</button><button class="btn" data-a="dopay" data-id="${id}" data-p="0">حفظ فقط</button><button class="btn ok" data-a="dopay" data-id="${id}" data-p="wa">حفظ وإرسال الوصل</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
   const up=()=>{const r=d-(+$('#p_amt').value||0);$('#p_rem').textContent=r>0?'سيتبقى عليه: '+money(r):(r<0?'رصيد زائد له: '+money(-r):'تسديد كامل ✔')};$('#p_amt').oninput=up;up();
 }
 function doPay(id,print){
@@ -411,7 +411,7 @@ function localPhone(p){let n=String(p||'').replace(/[٠-٩۰-۹]/g,c=>String(c.c
 function shareReceiptWA(p){
  const s=db.subs.find(x=>x.id===p.subId);if(!s||!/^07\d{9}$/.test(localPhone(s.phone)))return toast('أضف رقم هاتف عراقياً صحيحاً للمشترك أولاً');
  const m=p.month||p.date.slice(0,7),d=p.balanceAfter??debtOf(s),paid=p.monthPaidAfter??paidForMonth(s.id,m),due=p.monthDue??dueForMonth(s.id,m);
- const msg=['⚡ *'+db.settings.name+'*','🧾 *وصل تسديد رسمي*','━━━━━━━━━━━━━━','رقم الوصل: '+p.no,'التاريخ: '+p.date,'شهر التسديد: '+mlabel(m),'👤 المشترك: '+s.name,'📱 الهاتف: '+localPhone(s.phone),'الكابينة: '+(s.cabin||'-'),'الجوزة: '+(s.jawza||'-'),'الأمبيرات: '+(s.amps||0),'━━━━━━━━━━━━━━','الاشتراك الشهري: '+money(p.monthlyAtPay??monthly(s)),'فاتورة الشهر: '+money(due),'💵 *المبلغ المستلم: '+money(p.amount)+'*','مجموع المسدد للشهر: '+money(paid),'متبقي الشهر: '+money(Math.max(0,due-paid)),'*المتبقي الكلي: '+money(Math.max(0,d))+'*',...(d<0?['رصيد لصالح المشترك: '+money(-d)]:[]),...(p.by?['الجابي: '+p.by]:[]),...(p.note?['ملاحظة: '+p.note]:[]),'━━━━━━━━━━━━━━','شكراً لتعاونكم معنا 🌷'].join('\n');
+ const msg=['*'+db.settings.name+'*','*وصل تسديد رسمي*','────────────','رقم الوصل: '+(p.no||'-'),'التاريخ: '+p.date,'الشهر: '+mlabel(m),'المشترك: '+s.name,'الهاتف: '+localPhone(s.phone),'الجوزة: '+(s.jawza||'-'),'الأمبيرات: '+(s.amps||0),'────────────','*المبلغ المستلم: '+money(p.amount)+'*','المتبقي الكلي: '+(d>0?money(d):'لا يوجد'),...(d<0?['رصيد لصالح المشترك: '+money(-d)]:[]),'حالة الشهر: '+(due>0?(paid>=due?'مسدد':paid>0?'مسدد جزئياً':'غير مسدد'):'لا توجد فاتورة'),'────────────'].join('\n');
  window.open('https://wa.me/'+waNum(s.phone)+'?text='+encodeURIComponent(msg),'_blank');
 }
 
@@ -460,12 +460,12 @@ function printHTML(h,p){
  let overlay=document.getElementById('printPreview');
  if(!overlay){overlay=document.createElement('div');overlay.id='printPreview';document.body.appendChild(overlay);}
  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#dce1e5;display:flex;flex-direction:column;overflow:auto;padding:12px;gap:12px';
- overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ok" id="previewWA" style="display:none">مشاركة صورة الوصل</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
+ overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ok" id="previewWA" style="display:none">إرسال الوصل عبر واتساب</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
  const select=overlay.querySelector('#previewPaper'),sheet=overlay.querySelector('#previewSheet');
  select.value=db.settings.paper;
  const refresh=()=>{pa.className='p'+select.value;sheet.className=pa.className;sheet.innerHTML=h;sheet.style.width=select.value==='A4'?'210mm':select.value==='58'?'52mm':'76mm';};
  refresh();select.onchange=refresh;
- overlay.querySelector('#previewClose').onclick=()=>overlay.remove();if(p){const w=overlay.querySelector('#previewWA');w.style.display='';w.onclick=()=>shareReceiptImage(sheet,p);}
+ overlay.querySelector('#previewClose').onclick=()=>overlay.remove();if(p){const w=overlay.querySelector('#previewWA');w.style.display='';w.onclick=()=>shareReceiptWA(p);}
  overlay.querySelector('#previewGo').onclick=async()=>{
  const doc='<html dir="rtl"><head><meta charset="utf-8"><style>'+RCSS+'</style></head><body><div class="'+pa.className+'">'+h+'</div></body></html>';
  try{
