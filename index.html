@@ -360,7 +360,7 @@ function subView(id){
   modal(`<div class="row"><span class="dot ${d>0?'late':''}"></span><h3 class="sp">${esc(s.name)}</h3><span class="tag">${esc(s.type)}</span></div>
   <div class="card" style="background:#f6faf9;box-shadow:none"><div class="two" style="font-size:14px">
    <div>رقم الجوزة: <b>${esc(s.jawza||'-')}</b></div><div>الكابينة: <b>${esc(s.cabin||'-')}</b></div>
-   <div>الأمبيرات: <b>${esc(s.amps||0)}</b></div><div>الهاتف: <b dir="ltr">${esc(s.phone||'-')}</b></div>
+   <div>الأمبيرات: <b>${esc(s.amps||0)}</b></div><div>الهاتف: <b dir="ltr">${esc(localPhone(s.phone)||'-')}</b></div>
    <div>المبلغ الشهري: <b>${money(monthly(s))}</b></div><div>الحالة: <b>${s.active===false?'غير فعّال':'فعّال'}</b></div></div></div>
   <div class="total" style="${d>0?'background:#ffebee;color:var(--bad)':''}">${d>0?'المتبقي عليه: '+money(d):(d<0?'رصيد له: '+money(-d):'لا توجد ديون ✔')}</div>
   <div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="btn ok sp" data-a="pay" data-id="${id}">💰 تسديد</button>
@@ -375,14 +375,14 @@ function payForm(id){
   <label>المبلغ المدفوع (د.ع)</label><input id="p_amt" type="number" inputmode="numeric" value="${d||monthly(s)||''}" style="font-size:22px;font-weight:700;text-align:center">
   <div class="total" id="p_rem"></div>
   <label>ملاحظة (اختياري)</label><input id="p_note">
-  <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ok sp" data-a="dopay" data-id="${id}" data-p="1">حفظ وطباعة</button><button class="btn" data-a="dopay" data-id="${id}" data-p="0">حفظ فقط</button><button class="btn ok" data-a="dopay" data-id="${id}" data-p="wa">حفظ وإرسال واتساب</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
+  <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ok sp" data-a="dopay" data-id="${id}" data-p="1">حفظ وطباعة</button><button class="btn" data-a="dopay" data-id="${id}" data-p="0">حفظ فقط</button><button class="btn ok" data-a="dopay" data-id="${id}" data-p="wa">حفظ ومشاركة الوصل</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
   const up=()=>{const r=d-(+$('#p_amt').value||0);$('#p_rem').textContent=r>0?'سيتبقى عليه: '+money(r):(r<0?'رصيد زائد له: '+money(-r):'تسديد كامل ✔')};$('#p_amt').oninput=up;up();
 }
 function doPay(id,print){
   const a=+$('#p_amt').value;if(!(a>0))return toast('أدخل مبلغاً صحيحاً');
   const p={id:uid(),subId:id,amount:a,date:dstr(),ts:Date.now(),by:role==='admin'?'':who,note:$('#p_note').value.trim(),month:mstr(),no:db.rcpt++};
   db.pays.push(p);const sub=db.subs.find(s=>s.id===id);p.balanceAfter=debtOf(sub);p.monthPaidAfter=paidForMonth(id,p.month);p.monthDue=dueForMonth(id,p.month);p.monthlyAtPay=monthly(sub);save();closeM();toast('تم تسجيل التسديد');
-  if(print==='wa')shareReceiptWA(p);else if(print)printReceipt(p);render();
+  if(print)printReceipt(p);render();
 }
 
 /* ============ فواتير ============ */
@@ -433,33 +433,39 @@ const RCSS=`*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;dir
 .rc table{width:100%;border-collapse:collapse;font-size:.9em}.rc th,.rc td{border:1px solid #000;padding:3px 5px;text-align:right}.rc th{background:#eee}`;
 const st=document.createElement('style');st.textContent=RCSS;document.head.appendChild(st);
 function head(t){return `<div class="rc"><div class="c">${db.settings.logo?`<img src="${db.settings.logo}">`:''}<h2>${esc(db.settings.name)}</h2><div>${t}</div></div><hr>`}
+
+function receiptPNG(sheet){
+ const c=document.createElement('canvas'),w=760,pad=20; c.width=w;c.height=4000;
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,c.height);x.fillStyle='#111';x.textBaseline='top';let y=pad;
+ function lines(t,max,font){x.font=font;const out=[];let line='';for(const word of String(t).split(/\s+/)){if(line&&x.measureText(line+' '+word).width>max){out.push(line);line=word}else line+=(line?' ':'')+word}if(line)out.push(line);return out.length?out:[''];}
+ function text(t,at,align,font,max){x.font=font;x.textAlign=align;x.direction=align==='left'?'ltr':'rtl';const a=lines(t,max,font);a.forEach((v,i)=>x.fillText(v,at,y+i*36,max));return a.length*36;}
+ const rc=sheet.querySelector('.rc');for(const el of rc.children){
+ if(el.tagName==='HR'){x.beginPath();x.setLineDash([8,6]);x.moveTo(pad,y+8);x.lineTo(w-pad,y+8);x.stroke();x.setLineDash([]);y+=24;}
+ else if(el.classList.contains('r')){const a=text(el.children[0]?.textContent||'',w-pad,'right','28px Arial',320),b=text(el.children[1]?.textContent||'',pad,'left','bold 28px Arial',380);y+=Math.max(a,b)+8;}
+ else if(el.classList.contains('big')){x.lineWidth=3;x.strokeRect(pad,y,w-2*pad,66);y+=12;text(el.textContent,w/2,'center','bold 40px Arial',w-60);y+=66;}
+ else if(el.classList.contains('c')){const h=el.querySelector('h2');if(h){const img=el.querySelector('img');if(img?.complete&&img.naturalWidth){const z=Math.min(100/img.naturalWidth,100/img.naturalHeight);x.drawImage(img,(w-img.naturalWidth*z)/2,y,img.naturalWidth*z,img.naturalHeight*z);y+=img.naturalHeight*z+8;}y+=text(h.textContent,w/2,'center','bold 36px Arial',w-40)+8;const sub=el.querySelector('div');if(sub)y+=text(sub.textContent,w/2,'center','28px Arial',w-40)+8;}else y+=text(el.textContent,w/2,'center','28px Arial',w-40)+8;}
+ }
+ const out=document.createElement('canvas');out.width=w;out.height=Math.min(c.height,y+pad);out.getContext('2d').drawImage(c,0,0);return out;
+}
+async function shareReceiptImage(sheet,p){
+ try{const canvas=receiptPNG(sheet);const data=canvas.toDataURL('image/png');const blob=await (await fetch(data)).blob();const name='Almolda-'+p.no+'.png';const C=window.Capacitor;
+ if(C?.isNativePlatform?.()&&C.Plugins?.Filesystem&&C.Plugins?.Share){const r=await C.Plugins.Filesystem.writeFile({path:name,data:data.split(',')[1],directory:'CACHE'});await C.Plugins.Share.share({title:'وصل تسديد',url:r.uri});return;}
+ const file=new File([blob],name,{type:'image/png'});if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e.name==='AbortError')return;}}
+ const a=document.createElement('a');a.href=data;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('تم تجهيز الصورة؛ أرفقها في واتساب');
+ }catch(e){alert('تعذر مشاركة الصورة: '+(e.message||e));}
+}
+
 function printHTML(h,p){
  const pa=$('#printArea'); pa.className='p'+db.settings.paper; pa.innerHTML=h;
  let overlay=document.getElementById('printPreview');
  if(!overlay){overlay=document.createElement('div');overlay.id='printPreview';document.body.appendChild(overlay);}
  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#dce1e5;display:flex;flex-direction:column;overflow:auto;padding:12px;gap:12px';
- overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ghost" id="previewShare">مشاركة صورة الوصل</button><button class="btn ok" id="previewWA" style="display:none">واتساب</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
+ overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ok" id="previewWA" style="display:none">مشاركة صورة الوصل</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
  const select=overlay.querySelector('#previewPaper'),sheet=overlay.querySelector('#previewSheet');
  select.value=db.settings.paper;
  const refresh=()=>{pa.className='p'+select.value;sheet.className=pa.className;sheet.innerHTML=h;sheet.style.width=select.value==='A4'?'210mm':select.value==='58'?'52mm':'76mm';};
  refresh();select.onchange=refresh;
- overlay.querySelector('#previewClose').onclick=()=>overlay.remove();if(p){const w=overlay.querySelector('#previewWA');w.style.display='';w.onclick=()=>shareReceiptWA(p);}
- overlay.querySelector('#previewShare').onclick=async()=>{
- try{
- const w=select.value==='58'?384:select.value==='80'?576:1240;
- const clone=sheet.cloneNode(true);clone.style.cssText='width:'+w+'px;background:white;color:black;padding:12px;box-sizing:border-box;font-family:Tahoma,Arial,sans-serif;direction:rtl;font-size:18px;overflow-wrap:anywhere';
- const rows=[...clone.querySelectorAll('.r')];rows.forEach(r=>r.style.cssText='display:flex;justify-content:space-between;gap:8px;margin:6px 0');
- const height=Math.ceil(sheet.scrollHeight*w/Math.max(1,sheet.clientWidth))+60;
- const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+height+'"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>'+RCSS+'</style>'+new XMLSerializer().serializeToString(clone)+'</div></foreignObject></svg>';
- const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
- const im=new Image();await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=reject;im.src=url});
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,height);ctx.drawImage(im,0,0);URL.revokeObjectURL(url);
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('image unavailable');
- const file=new File([blob],'almolda-receipt.png',{type:'image/png'});
- if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'وصل المولدة'});}
- else {const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);}
- }catch(e){if(e.name!=='AbortError')alert('تعذر مشاركة الصورة. استخدم طباعة أو لقطة شاشة للمعاينة.');}
- };
+ overlay.querySelector('#previewClose').onclick=()=>overlay.remove();if(p){const w=overlay.querySelector('#previewWA');w.style.display='';w.onclick=()=>shareReceiptImage(sheet,p);}
  overlay.querySelector('#previewGo').onclick=async()=>{
  const doc='<html dir="rtl"><head><meta charset="utf-8"><style>'+RCSS+'</style></head><body><div class="'+pa.className+'">'+h+'</div></body></html>';
  try{
