@@ -336,19 +336,21 @@ function subForm(id){
   modal(`<h3>${id?'تعديل مشترك':'إضافة مشترك'}</h3>
   <label>الاسم</label><input id="f_name" value="${esc(s.name)}">
   <div class="two"><div><label>رقم الجوزة</label><input id="f_jawza" value="${esc(s.jawza)}"></div><div><label>رقم الكابينة</label><input id="f_cabin" value="${esc(s.cabin)}"></div></div>
-  <div class="two"><div><label>عدد الأمبيرات</label><input id="f_amps" type="number" inputmode="decimal" value="${esc(s.amps)}"></div><div><label>رقم الهاتف</label><input id="f_phone" inputmode="tel" value="${esc(s.phone)}"></div></div>
+  <div class="two"><div><label>عدد الأمبيرات</label><input id="f_amps" type="number" inputmode="decimal" value="${esc(s.amps)}"></div><div><label>رقم الهاتف</label><input id="f_phone" inputmode="numeric" maxlength="11" placeholder="07XXXXXXXXX" value="${esc(localPhone(s.phone))}"></div></div>
   <div class="two"><div><label>التصنيف</label><select id="f_type">${TYPES.map(t=>`<option ${t===s.type?'selected':''}>${t}</option>`).join('')}</select></div>
   <div><label>دين سابق (اختياري)</label><input id="f_open" type="number" inputmode="numeric" value="${esc(s.opening)}"></div></div>
   <label>مبلغ شهري ثابت (اتركه فارغاً ليُحسب من الأمبير)</label><input id="f_fixed" type="number" inputmode="numeric" value="${esc(s.fixed)}">
   <label><input type="checkbox" id="f_act" style="width:auto" ${s.active!==false?'checked':''}> مشترك فعّال</label>
   <div class="total" id="f_tot"></div>
   <div class="row" style="margin-top:14px"><button class="btn sp" data-a="savesub" data-id="${id||''}">حفظ</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
+  $('#f_phone').oninput=e=>{e.target.value=localPhone(e.target.value).slice(0,11)};
   const up=()=>{const f=+$('#f_fixed').value;$('#f_tot').textContent='المبلغ الشهري: '+money(f>0?f:(+$('#f_amps').value||0)*(+db.settings.price||0))+(f>0?'':`  (${$('#f_amps').value||0} × ${fmt(db.settings.price)})`)};
   ['f_amps','f_fixed'].forEach(i=>$('#'+i).oninput=up);up();
 }
 function saveSub(id){
   const name=$('#f_name').value.trim();if(!name)return toast('اكتب اسم المشترك');
-  const o={name,jawza:$('#f_jawza').value.trim(),cabin:$('#f_cabin').value.trim(),amps:+$('#f_amps').value||0,phone:$('#f_phone').value.trim(),type:$('#f_type').value,opening:+$('#f_open').value||0,fixed:+$('#f_fixed').value||0,active:$('#f_act').checked};
+  const phone=localPhone($('#f_phone').value);if(phone&&!/^07\d{9}$/.test(phone))return toast('رقم الهاتف يجب أن يبدأ بـ 07 ويتكون من 11 رقماً');
+  const o={name,jawza:$('#f_jawza').value.trim(),cabin:$('#f_cabin').value.trim(),amps:+$('#f_amps').value||0,phone,type:$('#f_type').value,opening:+$('#f_open').value||0,fixed:+$('#f_fixed').value||0,active:$('#f_act').checked};
   if(id)Object.assign(db.subs.find(x=>x.id===id),o);else db.subs.push(Object.assign({id:uid(),created:dstr()},o));
   save();closeM();render();toast('تم الحفظ');
 }
@@ -373,14 +375,14 @@ function payForm(id){
   <label>المبلغ المدفوع (د.ع)</label><input id="p_amt" type="number" inputmode="numeric" value="${d||monthly(s)||''}" style="font-size:22px;font-weight:700;text-align:center">
   <div class="total" id="p_rem"></div>
   <label>ملاحظة (اختياري)</label><input id="p_note">
-  <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ok sp" data-a="dopay" data-id="${id}" data-p="1">حفظ وطباعة</button><button class="btn" data-a="dopay" data-id="${id}" data-p="0">حفظ فقط</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
+  <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ok sp" data-a="dopay" data-id="${id}" data-p="1">حفظ وطباعة</button><button class="btn" data-a="dopay" data-id="${id}" data-p="0">حفظ فقط</button><button class="btn ok" data-a="dopay" data-id="${id}" data-p="wa">حفظ وإرسال واتساب</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
   const up=()=>{const r=d-(+$('#p_amt').value||0);$('#p_rem').textContent=r>0?'سيتبقى عليه: '+money(r):(r<0?'رصيد زائد له: '+money(-r):'تسديد كامل ✔')};$('#p_amt').oninput=up;up();
 }
 function doPay(id,print){
   const a=+$('#p_amt').value;if(!(a>0))return toast('أدخل مبلغاً صحيحاً');
   const p={id:uid(),subId:id,amount:a,date:dstr(),ts:Date.now(),by:role==='admin'?'':who,note:$('#p_note').value.trim(),month:mstr(),no:db.rcpt++};
-  db.pays.push(p);save();closeM();toast('تم تسجيل التسديد');
-  if(print)printReceipt(p);render();
+  db.pays.push(p);const sub=db.subs.find(s=>s.id===id);p.balanceAfter=debtOf(sub);p.monthPaidAfter=paidForMonth(id,p.month);p.monthDue=dueForMonth(id,p.month);p.monthlyAtPay=monthly(sub);save();closeM();toast('تم تسجيل التسديد');
+  if(print==='wa')shareReceiptWA(p);else if(print)printReceipt(p);render();
 }
 
 /* ============ فواتير ============ */
@@ -404,7 +406,16 @@ async function dialSub(id){
  if(window.Capacitor?.isNativePlatform?.()&&native?.dial){try{await native.dial({number:n})}catch(e){toast('تعذر فتح تطبيق الاتصال')}return;}
  window.location.href='tel:'+n;
 }
-function waNum(p){let n=String(p||'').replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2);else if(n.startsWith('0'))n='964'+n.slice(1);return n}
+
+function localPhone(p){let n=String(p||'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)>=1776?1776:1632))).replace(/\D/g,'');if(n.startsWith('00964'))n='0'+n.slice(5).replace(/^0/,'');else if(n.startsWith('964'))n='0'+n.slice(3).replace(/^0/,'');return n}
+function shareReceiptWA(p){
+ const s=db.subs.find(x=>x.id===p.subId);if(!s||!/^07\d{9}$/.test(localPhone(s.phone)))return toast('أضف رقم هاتف عراقياً صحيحاً للمشترك أولاً');
+ const m=p.month||p.date.slice(0,7),d=p.balanceAfter??debtOf(s),paid=p.monthPaidAfter??paidForMonth(s.id,m),due=p.monthDue??dueForMonth(s.id,m);
+ const msg=['⚡ *'+db.settings.name+'*','🧾 *وصل تسديد رسمي*','━━━━━━━━━━━━━━','رقم الوصل: '+p.no,'التاريخ: '+p.date,'شهر التسديد: '+mlabel(m),'👤 المشترك: '+s.name,'📱 الهاتف: '+localPhone(s.phone),'الكابينة: '+(s.cabin||'-'),'الجوزة: '+(s.jawza||'-'),'الأمبيرات: '+(s.amps||0),'━━━━━━━━━━━━━━','الاشتراك الشهري: '+money(p.monthlyAtPay??monthly(s)),'فاتورة الشهر: '+money(due),'💵 *المبلغ المستلم: '+money(p.amount)+'*','مجموع المسدد للشهر: '+money(paid),'متبقي الشهر: '+money(Math.max(0,due-paid)),'*المتبقي الكلي: '+money(Math.max(0,d))+'*',...(d<0?['رصيد لصالح المشترك: '+money(-d)]:[]),...(p.by?['الجابي: '+p.by]:[]),...(p.note?['ملاحظة: '+p.note]:[]),'━━━━━━━━━━━━━━','شكراً لتعاونكم معنا 🌷'].join('\n');
+ window.open('https://wa.me/'+waNum(s.phone)+'?text='+encodeURIComponent(msg),'_blank');
+}
+
+function waNum(p){const n=localPhone(p);return /^07\d{9}$/.test(n)?'964'+n.slice(1):n}
 function sendWA(id){
   const s=db.subs.find(x=>x.id===id);if(!s.phone)return toast('لا يوجد رقم هاتف لهذا المشترك');
   const d=debtOf(s);
@@ -422,17 +433,17 @@ const RCSS=`*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;dir
 .rc table{width:100%;border-collapse:collapse;font-size:.9em}.rc th,.rc td{border:1px solid #000;padding:3px 5px;text-align:right}.rc th{background:#eee}`;
 const st=document.createElement('style');st.textContent=RCSS;document.head.appendChild(st);
 function head(t){return `<div class="rc"><div class="c">${db.settings.logo?`<img src="${db.settings.logo}">`:''}<h2>${esc(db.settings.name)}</h2><div>${t}</div></div><hr>`}
-function printHTML(h){
+function printHTML(h,p){
  const pa=$('#printArea'); pa.className='p'+db.settings.paper; pa.innerHTML=h;
  let overlay=document.getElementById('printPreview');
  if(!overlay){overlay=document.createElement('div');overlay.id='printPreview';document.body.appendChild(overlay);}
  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#dce1e5;display:flex;flex-direction:column;overflow:auto;padding:12px;gap:12px';
- overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ghost" id="previewShare">مشاركة صورة الوصل</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
+ overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ghost" id="previewShare">مشاركة صورة الوصل</button><button class="btn ok" id="previewWA" style="display:none">واتساب</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
  const select=overlay.querySelector('#previewPaper'),sheet=overlay.querySelector('#previewSheet');
  select.value=db.settings.paper;
  const refresh=()=>{pa.className='p'+select.value;sheet.className=pa.className;sheet.innerHTML=h;sheet.style.width=select.value==='A4'?'210mm':select.value==='58'?'52mm':'76mm';};
  refresh();select.onchange=refresh;
- overlay.querySelector('#previewClose').onclick=()=>overlay.remove();
+ overlay.querySelector('#previewClose').onclick=()=>overlay.remove();if(p){const w=overlay.querySelector('#previewWA');w.style.display='';w.onclick=()=>shareReceiptWA(p);}
  overlay.querySelector('#previewShare').onclick=async()=>{
  try{
  const w=select.value==='58'?384:select.value==='80'?576:1240;
@@ -465,7 +476,7 @@ function printReceipt(p){
   <div class="r"><span>الأمبيرات</span><b>${esc(s.amps||0)}</b></div><hr>
   <div class="c">المبلغ المستلم</div><div class="big">${money(p.amount)}</div>
   <div class="r"><span>المتبقي الكلي</span><b>${d>0?money(d):'لا يوجد'}</b></div><div class="r"><span>حالة الشهر</span><b>${monthStatus(s,p.month||p.date.slice(0,7))==='paid'?'مسدد':'غير مكتمل'}</b></div>
-  ${p.by?`<div class="r"><span>الجابي</span><b>${esc(p.by)}</b></div>`:''}<hr><div class="c">يرجى الاحتفاظ بالوصل للمراجعة</div><div class="c">شكراً لتعاونكم</div></div>`);
+  ${p.by?`<div class="r"><span>الجابي</span><b>${esc(p.by)}</b></div>`:''}<hr><div class="c">يرجى الاحتفاظ بالوصل للمراجعة</div><div class="c">شكراً لتعاونكم</div></div>`,p);
 }
 function printStmt(id){
   const s=db.subs.find(x=>x.id===id),d=debtOf(s);
@@ -550,7 +561,7 @@ const A={
   price:()=>{db.settings.price=+$('#price').value||0;save();toast('تم تحديث سعر الأمبير');render()},
   addsub:()=>subForm(),editsub:id=>subForm(id),savesub:id=>saveSub(id),
   delsub:id=>{if(confirm('حذف المشترك وكل سجلاته؟')){audit('delete-subscriber',{subscriber:db.subs.find(s=>s.id===id),charges:db.charges.filter(c=>c.subId===id),payments:db.pays.filter(p=>p.subId===id)});db.subs=db.subs.filter(s=>s.id!==id);db.charges=db.charges.filter(c=>c.subId!==id);db.pays=db.pays.filter(p=>p.subId!==id);save();closeM();render()}},
-  open:id=>subView(id),pay:id=>payForm(id),dopay:(id,t)=>doPay(id,t.dataset.p==='1'),
+  open:id=>subView(id),pay:id=>payForm(id),dopay:(id,t)=>doPay(id,t.dataset.p==='wa'?'wa':t.dataset.p==='1'),
   dial:dialSub,wa:sendWA,stmt:printStmt,bills:issueBills,dobills:doBills,
   addexp:()=>{const a=+$('#e_a').value;if(!(a>0))return toast('أدخل المبلغ');db.exps.push({id:uid(),type:$('#e_t').value,amount:a,date:$('#e_d').value||dstr(),note:$('#e_n').value.trim(),by:role==='admin'?'':who});save();render();toast('تمت الإضافة')},
   delexp:id=>{if(confirm('حذف المصروف؟')){audit('delete-expense',db.exps.find(e=>e.id===id));db.exps=db.exps.filter(e=>e.id!==id);save();render()}},
