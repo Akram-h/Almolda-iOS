@@ -427,25 +427,41 @@ function printHTML(h){
  let overlay=document.getElementById('printPreview');
  if(!overlay){overlay=document.createElement('div');overlay.id='printPreview';document.body.appendChild(overlay);}
  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#dce1e5;display:flex;flex-direction:column;overflow:auto;padding:12px;gap:12px';
- overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
+ overlay.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>معاينة الطباعة</b><select id="previewPaper"><option value="58">58 mm</option><option value="80">80 mm</option><option value="A4">A4</option></select><button class="btn" id="previewGo">طباعة</button><button class="btn ghost" id="previewShare">مشاركة صورة الوصل</button><button class="btn ghost" id="previewClose">إغلاق</button></div><div id="previewSheet" style="background:white;max-width:100%;overflow-wrap:anywhere;box-shadow:0 2px 10px #999"></div>';
  const select=overlay.querySelector('#previewPaper'),sheet=overlay.querySelector('#previewSheet');
  select.value=db.settings.paper;
  const refresh=()=>{pa.className='p'+select.value;sheet.className=pa.className;sheet.innerHTML=h;sheet.style.width=select.value==='A4'?'210mm':select.value==='58'?'52mm':'76mm';};
  refresh();select.onchange=refresh;
  overlay.querySelector('#previewClose').onclick=()=>overlay.remove();
+ overlay.querySelector('#previewShare').onclick=async()=>{
+ try{
+ const w=select.value==='58'?384:select.value==='80'?576:1240;
+ const clone=sheet.cloneNode(true);clone.style.cssText='width:'+w+'px;background:white;color:black;padding:12px;box-sizing:border-box;font-family:Tahoma,Arial,sans-serif;direction:rtl;font-size:18px;overflow-wrap:anywhere';
+ const rows=[...clone.querySelectorAll('.r')];rows.forEach(r=>r.style.cssText='display:flex;justify-content:space-between;gap:8px;margin:6px 0');
+ const height=Math.ceil(sheet.scrollHeight*w/Math.max(1,sheet.clientWidth))+60;
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+height+'"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>'+RCSS+'</style>'+new XMLSerializer().serializeToString(clone)+'</div></foreignObject></svg>';
+ const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+ const im=new Image();await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=reject;im.src=url});
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,height);ctx.drawImage(im,0,0);URL.revokeObjectURL(url);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('image unavailable');
+ const file=new File([blob],'almolda-receipt.png',{type:'image/png'});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'وصل المولدة'});}
+ else {const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);}
+ }catch(e){if(e.name!=='AbortError')alert('تعذر مشاركة الصورة. استخدم طباعة أو لقطة شاشة للمعاينة.');}
+ };
  overlay.querySelector('#previewGo').onclick=async()=>{
  const doc='<html dir="rtl"><head><meta charset="utf-8"><style>'+RCSS+'</style></head><body><div class="'+pa.className+'">'+h+'</div></body></html>';
  try{
  if(window.AlmoldaPrint){await window.AlmoldaPrint.print(doc);}
  else if(window.Capacitor && window.Capacitor.isNativePlatform()){await window.Capacitor.Plugins.AlmoldaPrinter.print({html:doc});}
- else window.print();
+ else {const page=document.createElement('style');page.id='receiptPageStyle';document.getElementById(page.id)?.remove();page.textContent='@media print{@page{margin:0;size:auto}html,body{height:auto!important;overflow:visible!important}#printArea{position:static!important;max-width:100%;margin:0 auto!important}}';document.head.appendChild(page);window.print();}
  }catch(e){alert('تعذر فتح الطباعة: '+(e.message||e));}
  };
 }
 function printReceipt(p){
   const s=db.subs.find(x=>x.id===p.subId),d=debtOf(s);
   printHTML(head('وصل تسديد رسمي')+`<div class="r"><span>رقم الوصل</span><b>${p.no||''}</b></div><div class="r"><span>التاريخ</span><b>${p.date}</b></div><div class="r"><span>شهر التسديد</span><b>${mlabel(p.month||p.date.slice(0,7))}</b></div><hr>
-  <div class="r"><span>المشترك</span><b>${esc(s.name)}</b></div><div class="r"><span>رقم الجوزة</span><b>${esc(s.jawza||'-')}</b></div>
+  <div class="r"><span>المشترك</span><b>${esc(s.name)}</b></div><div class="r"><span>رقم الهاتف</span><b dir="ltr">${esc(s.phone||'-')}</b></div><div class="r"><span>رقم الكابينة</span><b>${esc(s.cabin||'-')}</b></div><div class="r"><span>رقم الجوزة</span><b>${esc(s.jawza||'-')}</b></div>
   <div class="r"><span>الأمبيرات</span><b>${esc(s.amps||0)}</b></div><hr>
   <div class="c">المبلغ المستلم</div><div class="big">${money(p.amount)}</div>
   <div class="r"><span>المتبقي الكلي</span><b>${d>0?money(d):'لا يوجد'}</b></div><div class="r"><span>حالة الشهر</span><b>${monthStatus(s,p.month||p.date.slice(0,7))==='paid'?'مسدد':'غير مكتمل'}</b></div>
