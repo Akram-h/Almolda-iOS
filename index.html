@@ -440,8 +440,9 @@ async function dialSub(id){
 function localPhone(p){let n=String(p||'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)>=1776?1776:1632))).replace(/\D/g,'');if(n.startsWith('00964'))n='0'+n.slice(5).replace(/^0/,'');else if(n.startsWith('964'))n='0'+n.slice(3).replace(/^0/,'');return n}
 function shareReceiptWA(p){
  const s=db.subs.find(x=>x.id===p.subId);if(!s||!/^07\d{9}$/.test(localPhone(s.phone)))return toast('أضف رقم هاتف عراقياً صحيحاً للمشترك أولاً');
- const m=p.month||p.date.slice(0,7),d=p.balanceAfter??debtOf(s),paid=p.monthPaidAfter??paidForMonth(s.id,m),due=p.monthDue??dueForMonth(s.id,m);
- const msg=['*'+db.settings.name+'*','*وصل تسديد رسمي*','────────────','رقم الوصل: '+(p.no||'-'),'التاريخ: '+p.date,'الشهر: '+mlabel(m),'المشترك: '+s.name,'الهاتف: '+localPhone(s.phone),'الجوزة: '+(s.jawza||'-'),'الأمبيرات: '+(s.amps||0),'────────────','*المبلغ المستلم: '+money(p.amount)+'*','المتبقي الكلي: '+(d>0?money(d):'لا يوجد'),...(d<0?['رصيد لصالح المشترك: '+money(-d)]:[]),'الاستحقاق القادم: '+(p.nextDue||coverageDate(s)),'حالة الشهر: '+(due>0?(paid>=due?'مسدد':paid>0?'مسدد جزئياً':'غير مسدد'):'لا توجد فاتورة'),'────────────'].join('\n');
+ const m=p.month||p.date.slice(0,7),d=p.balanceAfter??debtOf(s),paid=p.monthPaidAfter??paidForMonth(s.id,m),due=p.monthDue??dueForMonth(s.id,m),next=p.nextDue||coverageDate(s),pre=p.prepaidMonths??coverage(s).months;
+ const status=s.free?'مجاني':s.active===false?'متوقف مؤقتاً':pre>0?'مدفوع مقدماً':due>0?(paid>=due?'مسدد':paid>0?'مسدد جزئياً':'غير مسدد'):'لا توجد فاتورة';
+ const msg=['*'+db.settings.name+'*','*وصل تسديد رقم '+(p.no||'-')+'*','━━━━━━━━━━━','المشترك: '+s.name,'الهاتف: '+localPhone(s.phone),'الأمبيرات: '+(s.amps||0),'التاريخ: '+p.date,'*المبلغ المستلم: '+money(p.amount)+'*','المتبقي: '+money(Math.max(0,d)),'الحالة: '+status,...(pre>0?['أشهر إضافية مغطاة: '+pre]:[]),'*الاستحقاق القادم: '+next+'*','━━━━━━━━━━━','شكراً لتعاونكم'].join('\n');
  window.open('https://wa.me/'+waNum(s.phone)+'?text='+encodeURIComponent(msg),'_blank');
 }
 
