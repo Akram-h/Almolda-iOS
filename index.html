@@ -117,7 +117,14 @@ const monthly=s=>(+s.fixed>0)?+s.fixed:(+s.amps||0)*(+db.settings.price||0);
 const debtOf=s=>(+s.opening||0)+sum(db.charges.filter(c=>c.subId===s.id))-sum(db.pays.filter(p=>p.subId===s.id));
 const paysIn=pre=>db.pays.filter(p=>p.date.startsWith(pre));
 const expsIn=(pre,t)=>db.exps.filter(e=>e.date.startsWith(pre)&&(!t||e.type===t));
-const paidForMonth=(id,m)=>sum(db.pays.filter(p=>p.subId===id&&(p.month||p.date.slice(0,7))===m));
+// Apply unused prior payments to the current invoice without creating cash transactions.
+const paidForMonth=(id,m)=>{
+ const sub=db.subs.find(s=>s.id===id);
+ const priorPaid=sum(db.pays.filter(p=>p.subId===id&&(p.month||p.date.slice(0,7))<m));
+ const priorDue=(+sub?.opening||0)+sum(db.charges.filter(c=>c.subId===id&&c.month<m));
+ const currentPaid=sum(db.pays.filter(p=>p.subId===id&&(p.month||p.date.slice(0,7))===m));
+ return Math.max(0,priorPaid-priorDue)+currentPaid;
+};
 const dueForMonth=(id,m)=>sum(db.charges.filter(c=>c.subId===id&&c.month===m));
 const monthStatus=(s,m=mstr())=>s.active===false?'off':dueForMonth(s.id,m)>0&&paidForMonth(s.id,m)>=dueForMonth(s.id,m)?'paid':paidForMonth(s.id,m)>0?'partial':'unpaid';
 function generateMonth(m=mstr()){
