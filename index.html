@@ -360,14 +360,17 @@ function subForm(id){
   modal(`<h3>${id?'تعديل مشترك':'إضافة مشترك'}</h3>
   <label>الاسم</label><input id="f_name" value="${esc(s.name)}">
   <div class="two"><div><label>رقم الجوزة</label><input id="f_jawza" value="${esc(s.jawza)}"></div><div><label>رقم الكابينة</label><input id="f_cabin" value="${esc(s.cabin)}"></div></div>
-  <div class="two"><div><label>عدد الأمبيرات</label><input id="f_amps" type="number" inputmode="decimal" value="${esc(s.amps)}"></div><div><label>رقم الهاتف</label><input id="f_phone" inputmode="numeric" maxlength="11" placeholder="07XXXXXXXXX" value="${esc(localPhone(s.phone))}"></div></div>
+  <div class="two"><div><label>عدد الأمبيرات</label><input id="f_amps" type="number" inputmode="decimal" value="${esc(s.amps)}"></div><div><label>رقم الهاتف</label><input id="f_phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="07XXXXXXXXX" value="${esc(localPhone(s.phone))}"></div></div>
   <div class="two"><div><label>التصنيف</label><select id="f_type">${TYPES.map(t=>`<option ${t===s.type?'selected':''}>${t}</option>`).join('')}</select></div>
   <div><label>دين سابق (اختياري)</label><input id="f_open" type="number" inputmode="numeric" value="${esc(s.opening)}"></div></div>
   <label>مبلغ شهري ثابت (اتركه فارغاً ليُحسب من الأمبير)</label><input id="f_fixed" type="number" inputmode="numeric" value="${esc(s.fixed)}">
   <label>حالة الاشتراك</label><select id="f_status"><option value="normal" ${s.active!==false&&!s.free?'selected':''}>اعتيادي — فعّال</option><option value="free" ${s.active!==false&&s.free?'selected':''}>مجاني — بدون اشتراك</option><option value="off" ${s.active===false?'selected':''}>متوقف مؤقتاً — بدون اشتراك</option></select>
   <div class="total" id="f_tot"></div>
   <div class="row" style="margin-top:14px"><button class="btn sp" data-a="savesub" data-id="${id||''}">حفظ</button><button class="btn ghost" data-a="close">إلغاء</button></div>`);
-  $('#f_phone').oninput=e=>{e.target.value=localPhone(e.target.value).slice(0,11)};
+  const phoneInput=$('#f_phone');
+  phoneInput.oninput=e=>{const n=localPhone(e.target.value);if(/^07\d{9}$/.test(n))e.target.value=n;};
+  phoneInput.onpaste=e=>{const raw=e.clipboardData?.getData('text');if(raw==null)return;const n=localPhone(raw);if(/^07\d{9}$/.test(n)){e.preventDefault();phoneInput.value=n;}};
+  phoneInput.onblur=()=>{phoneInput.value=localPhone(phoneInput.value);};
   const up=()=>{const exempt=$('#f_status').value!=='normal';$('#f_fixed').disabled=exempt;if(exempt){$('#f_tot').textContent='المبلغ الشهري: '+money(0);return;}const f=+$('#f_fixed').value;$('#f_tot').textContent='المبلغ الشهري: '+money(f>0?f:(+$('#f_amps').value||0)*(+db.settings.price||0))+(f>0?'':`  (${$('#f_amps').value||0} × ${fmt(db.settings.price)})`)};
   ['f_amps','f_fixed'].forEach(i=>$('#'+i).oninput=up);$('#f_status').onchange=up;up();
 }
